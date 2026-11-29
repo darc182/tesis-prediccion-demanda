@@ -382,21 +382,7 @@ tesis-prediccion-demanda/
 └── requirements-modelado.txt    # Dependencias del modelado
 ```
 
-## 10. Alcance y estado actual
-
-**Estado final del desarrollo:** las cinco pestañas están disponibles, incluida Simulación. QA-Final se cerró con pruebas sintéticas, aceptación humana del autor y revisión independiente de las evidencias.
-
-| Funcionalidad | Estado en la interfaz actual |
-|---|---|
-| Carga, validación CSV y perfil global | Disponible |
-| Selección de series e histórico de ventas | Disponible |
-| Perfil estadístico por serie | Disponible |
-| Pronósticos individuales y batería de cinco configuraciones | Disponible |
-| Consulta, historial y visualización de pronósticos | Disponible |
-| Comparación por corte y consolidación de tres cortes | Disponible |
-| Simulación de reposición, registro A, A/B y A/B/C, historial y consulta de escenarios | Disponible y aceptada |
-
-### Restricciones importantes del estudio
+## 10. Alcance y limitaciones
 
 - Se trabajan **diez series representativas** identificadas por tienda y familia; no se pretende entrenar con todas las combinaciones de la competencia.
 - El horizonte de cada pronóstico es de **15 días naturales**.
