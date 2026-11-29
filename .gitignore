@@ -25,3 +25,6 @@ data/raw/
 *.sqlite
 *.sqlite3
 *.db
+
+# Instrucciones locales de trabajo
+/AGENTS.md
