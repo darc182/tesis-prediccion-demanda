@@ -28,3 +28,14 @@ data/raw/
 
 # Instrucciones locales de trabajo
 /AGENTS.md
+
+# Datos y secretos de despliegue local
+data/local/
+*.csv
+*.sqlite-*
+*.sqlite3-*
+*.db-*
+/deploy/*.pem
+/deploy/*.crt
+/deploy/*.key
+/deploy/htpasswd

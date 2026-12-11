@@ -1,0 +1,74 @@
+#!/bin/sh
+set -eu
+umask 077
+export LC_ALL=C
+
+security=/etc/tesis/security
+hostname=$(cat /etc/tesis/tls.hostname)
+case "$hostname" in
+    ''|*[!A-Za-z0-9.-]*|.*|*..*|*.) exit 1 ;;
+esac
+lineage=/etc/letsencrypt/live/$hostname
+# Certbot puede renovar otros certificados instalados en la máquina.
+[ "${RENEWED_LINEAGE:-}" = "$lineage" ] || exit 0
+
+exec 9>"$security/.rotate.lock"
+flock -x 9
+
+cert=$lineage/fullchain.pem
+key=$lineage/privkey.pem
+openssl x509 -in "$cert" -noout -checkend 86400 >/dev/null
+openssl x509 -in "$cert" -noout -checkhost "$hostname" | grep -F 'does match certificate' >/dev/null
+generation=$(mktemp -d "$security/tls.XXXXXXXX")
+install -m 0600 "$cert" "$generation/fullchain.pem"
+install -m 0600 "$key" "$generation/privkey.pem"
+openssl x509 -in "$generation/fullchain.pem" -noout -pubkey >"$generation/cert.pub"
+openssl pkey -in "$generation/privkey.pem" -pubout >"$generation/key.pub"
+cmp "$generation/cert.pub" "$generation/key.pub"
+rm -- "$generation/cert.pub" "$generation/key.pub"
+fingerprint=$(openssl x509 -in "$generation/fullchain.pem" -noout -fingerprint -sha256)
+
+# Mover un enlace en el mismo directorio publica el par de forma atómica.
+current=$security/current
+old=
+if [ -L "$current" ]; then
+    old=$(readlink "$current")
+elif [ -e "$current" ]; then
+    printf '%s\n' 'La ruta current debe ser un enlace administrado' >&2
+    exit 1
+fi
+switch_to() {
+    candidate=$generation/.current
+    ln -s -- "$1" "$candidate"
+    mv -Tf -- "$candidate" "$current"
+}
+compose=/usr/local/sbin/tesis-compose
+active=$("$compose" ps --status running -q proxy)
+switch_to "${generation##*/}"
+if [ -n "$active" ]; then
+    served_fingerprint() {
+        timeout 3 openssl s_client -connect 127.0.0.1:443 -servername "$hostname" </dev/null 2>/dev/null |
+            openssl x509 -noout -fingerprint -sha256 2>/dev/null
+    }
+    confirm_reload() {
+        "$compose" exec -T proxy nginx -t && "$compose" exec -T proxy nginx -s reload || return 1
+        attempts=0
+        while [ "$attempts" -lt 10 ]; do
+            served=$(served_fingerprint || true)
+            [ "$served" != "$fingerprint" ] || return 0
+            attempts=$((attempts + 1))
+            sleep 1
+        done
+        return 1
+    }
+    if ! confirm_reload; then
+        if [ -n "$old" ]; then
+            switch_to "$old"
+            "$compose" exec -T proxy nginx -t && "$compose" exec -T proxy nginx -s reload || true
+        else
+            rm -- "$current"
+        fi
+        printf '%s\n' 'Recarga no confirmada; se repuso el enlace anterior si existía' >&2
+        exit 1
+    fi
+fi

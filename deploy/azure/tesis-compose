@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+# El servicio siempre apunta al subdirectorio del disco verificado.
+export TESIS_DATA_DIR=/srv/tesis-data/sqlite
+export TESIS_DB_PATH=/var/lib/tesis/tesis.sqlite3
+export TESIS_ACME_DIR=/var/www/tesis-acme
+export TESIS_SECURITY_DIR=/etc/tesis/security
+export TESIS_BIND_IP=0.0.0.0 TESIS_HTTP_PORT=80 TESIS_HTTPS_PORT=443
+case "${1:-}" in
+    up) /usr/local/sbin/tesis-check-mount ;;
+    init-db)
+        [ "$#" -eq 1 ] || exit 2
+        /usr/local/sbin/tesis-check-mount --initialize
+        set -- run --rm --no-deps backend python -m deploy.storage init
+        ;;
+esac
+exec /usr/bin/docker compose --project-name tesis-azure --project-directory /opt/tesis \
+    --env-file /etc/tesis/compose.env -f /opt/tesis/compose.yaml \
+    -f /opt/tesis/deploy/azure/compose.azure.yaml "$@"

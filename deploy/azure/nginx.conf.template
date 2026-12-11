@@ -1,0 +1,110 @@
+# El puerto HTTP solo sirve el webroot de ACME y redirige al origen configurado.
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+    location ~ "^/\.well-known/acme-challenge/[A-Za-z0-9_-]+$" {
+        limit_except GET { deny all; }
+        default_type text/plain;
+        root /var/www/acme;
+        try_files $uri =404;
+    }
+    location /.well-known/acme-challenge/ {
+        return 404;
+    }
+    location / {
+        return 308 ${TESIS_PUBLIC_ORIGIN}$request_uri;
+    }
+}
+
+map "$request_method:$http_origin" $reject_write {
+    default 1;
+    ~^(GET|HEAD): 0;
+    "POST:${TESIS_PUBLIC_ORIGIN}" 0;
+}
+
+# Una ranura para carga, pronostico individual y bateria.
+map "$request_method:$uri" $heavy_operation {
+    default "";
+    "POST:/api/datasets/upload" write;
+    ~^POST:/api/pronosticos/active/series/[0-9]+(/bateria)?$ write;
+}
+limit_conn_zone $heavy_operation zone=tesis_heavy:1m;
+limit_req_zone $binary_remote_addr zone=tesis_ip:1m rate=5r/s;
+
+upstream tesis_backend {
+    zone tesis_backend 64k;
+    resolver 127.0.0.11 valid=5s ipv6=off;
+    server backend:8000 resolve;
+}
+
+server {
+    listen 127.0.0.1:8081;
+    access_log off;
+    location = /health {
+        proxy_pass http://tesis_backend;
+    }
+}
+
+server {
+    listen 8443 ssl;
+    server_name _;
+    ssl_certificate /run/tesis-security/current/fullchain.pem;
+    ssl_certificate_key /run/tesis-security/current/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    limit_req zone=tesis_ip burst=20 nodelay;
+    limit_req_status 429;
+
+    auth_basic "Revision academica";
+    auth_basic_user_file /run/tesis-security/htpasswd;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+
+    client_max_body_size 16k;
+    client_body_timeout 60s;
+    proxy_read_timeout 420s;
+    proxy_send_timeout 60s;
+    proxy_request_buffering on;
+    proxy_next_upstream off;
+    proxy_ignore_client_abort on;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header Authorization "";
+
+    location ~ ^/(docs|redoc|openapi\.json)(/|$) {
+        return 404;
+    }
+    location = /health {
+        if ($reject_write) { return 403; }
+        proxy_pass http://tesis_backend;
+    }
+    location = /api/datasets/upload {
+        include /run/tesis-security/upload.policy.conf;
+    }
+    location ~* ^/api/datasets/upload(?:/|$) {
+        return 404;
+    }
+    location /api/ {
+        if ($reject_write) { return 403; }
+        if ($uri ~ /$) { return 404; }
+        limit_conn tesis_heavy 1;
+        limit_conn_status 429;
+        proxy_pass http://tesis_backend;
+    }
+    location = /api {
+        return 404;
+    }
+    location /assets/ {
+        try_files $uri =404;
+    }
+    location / {
+        if ($reject_write) { return 403; }
+        try_files $uri $uri/ =404;
+    }
+}

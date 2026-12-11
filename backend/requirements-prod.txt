@@ -1,0 +1,26 @@
+# CPython 3.12, Debian glibc, linux/amd64. Versiones resueltas para SB-006B.
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+cloudpickle==3.1.3
+fastapi==0.143.3
+h11==0.16.0
+idna==3.21
+joblib==1.6.0
+narwhals==2.31.0
+numpy==2.5.3
+opentelemetry-api==1.46.1
+pandas==3.0.6
+pydantic==2.14.4
+pydantic-core==2.50.5
+python-dateutil==4.0.0
+python-multipart==0.0.32
+scikit-learn==1.9.1
+scipy==1.18.1
+starlette==1.8.0
+threadpoolctl==3.7.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2026.6
+uvicorn==0.54.0

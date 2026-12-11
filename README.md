@@ -218,6 +218,15 @@ En **cada una** de las dos terminales presione `Ctrl + C`. Esto detiene los serv
 
 Para volver a usar la aplicación, repita la sección 4 con la misma base. Las series, los pronósticos y las simulaciones guardadas siguen disponibles. Cargue un CSV si necesita activar un conjunto distinto.
 
+### Comprobar la configuración de Docker Compose
+
+Docker Compose usa imágenes Linux amd64 para preparar las dos capas del despliegue. Antes de generar las imágenes, copia `deploy/compose.env.example` a un archivo local y ajusta las rutas y el origen HTTPS. El archivo de ejemplo contiene las referencias de las imágenes base.
+
+Desde la raíz del proyecto, comprueba la configuración resuelta sin iniciar los servicios.
+
+~~~powershell
+docker compose --env-file C:/ruta/local/tesis-compose.env config --quiet
+~~~
 ## 5. ¿Qué significa cada pestaña?
 
 | Pestaña | Pregunta que ayuda a responder | Qué debe hacer el usuario |

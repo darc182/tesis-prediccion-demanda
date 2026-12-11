@@ -1,0 +1,27 @@
+services:
+  backend:
+    restart: "no"
+    volumes: !override
+      - type: bind
+        source: ${TESIS_DATA_DIR:-/srv/tesis-data/sqlite}
+        target: /var/lib/tesis
+        bind:
+          create_host_path: false
+  proxy:
+    restart: "no"
+    ports: !override
+      - "${TESIS_BIND_IP:-0.0.0.0}:${TESIS_HTTP_PORT:-80}:8080"
+      - "${TESIS_BIND_IP:-0.0.0.0}:${TESIS_HTTPS_PORT:-443}:8443"
+    volumes:
+      - type: bind
+        source: ./deploy/azure/nginx.conf.template
+        target: /etc/nginx/templates/default.conf.template
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TESIS_ACME_DIR:-/var/www/tesis-acme}
+        target: /var/www/acme
+        read_only: true
+        bind:
+          create_host_path: false

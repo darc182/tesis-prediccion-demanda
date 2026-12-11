@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+
+mount_dir=/srv/tesis-data
+data_dir=$mount_dir/sqlite
+db=$data_dir/tesis.sqlite3
+
+fail() { printf '%s\n' "$1" >&2; exit 1; }
+
+[ "$#" -le 1 ] || fail 'Uso: tesis-check-mount [--initialize]'
+case "${1:-}" in
+    ''|--initialize) ;;
+    *) fail 'Uso: tesis-check-mount [--initialize]' ;;
+esac
+
+expected=$(cat /etc/tesis/data.uuid)
+case "$expected" in
+    ''|*[!a-fA-F0-9-]*) fail 'UUID esperado inválido' ;;
+esac
+actual=$(findmnt -n -o UUID --mountpoint "$mount_dir") ||
+    fail 'No está montado el disco de tesis'
+[ "$actual" = "$expected" ] || fail 'UUID del disco diferente del esperado'
+[ "$(findmnt -n -o FSTYPE --mountpoint "$mount_dir")" = ext4 ] ||
+    fail 'El disco de datos debe usar ext4'
+[ "$(realpath -e -- "$data_dir")" = "$data_dir" ] &&
+    [ -d "$data_dir" ] && [ ! -L "$data_dir" ] ||
+    fail 'Directorio SQLite ausente o enlazado'
+[ "$(findmnt -n -o UUID --target "$data_dir")" = "$expected" ] ||
+    fail 'El directorio SQLite está fuera del disco autorizado'
+[ "$(stat -c '%u:%g' "$data_dir")" = 10001:10001 ] ||
+    fail 'El directorio SQLite debe pertenecer a 10001:10001'
+setpriv --reuid=10001 --regid=10001 --clear-groups sh -c 'test -w "$1" && test -x "$1"' sh "$data_dir" ||
+    fail 'El usuario del contenedor no puede escribir en el directorio'
+
+if [ "${1:-}" = --initialize ]; then
+    [ ! -e "$db" ] && [ ! -L "$db" ] || fail 'Ya existe una base de datos'
+else
+    [ -f "$db" ] && [ ! -L "$db" ] || fail 'Falta la SQLite inicializada'
+    [ "$(findmnt -n -o UUID --target "$db")" = "$expected" ] ||
+        fail 'La SQLite está fuera del disco autorizado'
+    setpriv --reuid=10001 --regid=10001 --clear-groups test -r "$db" ||
+        fail 'El usuario del contenedor no puede leer la SQLite'
+fi

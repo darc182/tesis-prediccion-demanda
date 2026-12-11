@@ -1,0 +1,76 @@
+services:
+  backend:
+    image: ${TESIS_IMAGE_PREFIX:-tesis-sb006b}-backend
+    platform: linux/amd64
+    build:
+      context: .
+      target: backend
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Falta PYTHON_IMAGE}
+        NODE_IMAGE: ${NODE_IMAGE:?Falta NODE_IMAGE}
+        NGINX_IMAGE: ${NGINX_IMAGE:?Falta NGINX_IMAGE}
+    environment:
+      TESIS_DB_PATH: ${TESIS_DB_PATH:?Falta TESIS_DB_PATH}
+    init: true
+    restart: "on-failure:3"
+    stop_grace_period: 60s
+    cpus: 1.75
+    mem_limit: 3g
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - sqlite:/var/lib/tesis
+    networks: [app]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; assert urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
+  proxy:
+    image: ${TESIS_IMAGE_PREFIX:-tesis-sb006b}-proxy
+    platform: linux/amd64
+    build:
+      context: .
+      target: proxy
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:?Falta PYTHON_IMAGE}
+        NODE_IMAGE: ${NODE_IMAGE:?Falta NODE_IMAGE}
+        NGINX_IMAGE: ${NGINX_IMAGE:?Falta NGINX_IMAGE}
+    environment:
+      TESIS_PUBLIC_ORIGIN: ${TESIS_PUBLIC_ORIGIN:?Falta TESIS_PUBLIC_ORIGIN}
+      NGINX_ENVSUBST_FILTER: ^TESIS_PUBLIC_ORIGIN$
+    depends_on:
+      backend:
+        condition: service_healthy
+    init: true
+    restart: "on-failure:3"
+    stop_grace_period: 60s
+    cpus: 0.25
+    mem_limit: 256m
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:${TESIS_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - type: bind
+        source: ${TESIS_SECURITY_DIR:?Falta TESIS_SECURITY_DIR}
+        target: /run/tesis-security
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [app, ingress]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8081/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 5s
+
+volumes:
+  sqlite:
+
+networks:
+  app:
+    internal: true
+  ingress:

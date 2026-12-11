@@ -1,0 +1,23 @@
+[Unit]
+Description=Prototipo académico de predicción de demanda
+Requires=docker.service
+Wants=network-online.target
+PartOf=docker.service
+RequiresMountsFor=/srv/tesis-data
+BindsTo=srv-tesis\x2ddata.mount
+After=docker.service network-online.target srv-tesis\x2ddata.mount
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+ExecStartPre=/usr/local/sbin/tesis-check-mount
+ExecStartPre=/usr/local/sbin/tesis-compose run --rm --no-deps backend python -m deploy.storage verify
+ExecStart=/usr/local/sbin/tesis-compose up --no-build --abort-on-container-exit
+ExecStopPost=/usr/local/sbin/tesis-compose stop --timeout 60
+Restart=always
+RestartSec=10
+TimeoutStopSec=150
+
+[Install]
+WantedBy=multi-user.target docker.service
